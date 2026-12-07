@@ -1,0 +1,2153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>University Projector Borrow & Return System | ប្រព័ន្ធខ្ចី និងសងម៉ាស៊ីនបញ្ចាំង</title>
+
+  <!-- Google Fonts: Inter & Noto Sans Khmer -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Khmer:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS (CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans Khmer', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Lucide Icons, QRCode.js, html5-qrcode, SheetJS (xlsx) -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans Khmer', system-ui, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Smooth animations */
+    @keyframes modalPop {
+      from { opacity: 0; transform: scale(0.95) translateY(6px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-modal {
+      animation: modalPop 0.2s ease-out forwards;
+    }
+
+    @keyframes toastSlide {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-toast {
+      animation: toastSlide 0.22s ease-out forwards;
+    }
+
+    /* QR Code container centering */
+    .qr-render img, .qr-render canvas {
+      margin: 0 auto !important;
+      display: block !important;
+    }
+
+    /* Hide scrollbars on horizontal nav */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Print-Only A4 3x3 Organized Sheet */
+    #print-sheet-container {
+      display: none;
+    }
+
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 8mm;
+      }
+      body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      .no-print, header, main, #toast-container, .modal-overlay {
+        display: none !important;
+      }
+      #print-sheet-container {
+        display: block !important;
+        width: 100% !important;
+      }
+      .print-grid {
+        display: grid !important;
+        grid-template-columns: repeat(3, 1fr) !important;
+        gap: 6mm !important;
+        width: 100% !important;
+      }
+      .print-card {
+        border: 1.5px dashed #94a3b8 !important;
+        border-radius: 10px !important;
+        padding: 10px 8px !important;
+        text-align: center !important;
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+        background: #ffffff !important;
+      }
+      .print-card-header {
+        background: #1d4ed8 !important;
+        color: #ffffff !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+        border-radius: 6px !important;
+        padding: 4px 6px !important;
+        margin-bottom: 8px !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ==================== STICKY HEADER ==================== -->
+  <header class="no-print bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <i data-lucide="projector" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-lg font-extrabold text-slate-900 truncate leading-tight">
+            Projector Borrow &amp; Return
+          </h1>
+          <p class="text-xs text-slate-500 truncate">
+            ប្រព័ន្ធខ្ចី និងសងម៉ាស៊ីនបញ្ចាំង (FE)
+          </p>
+        </div>
+      </div>
+
+      <!-- Sync Status & Quick Sync Button -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button onclick="syncFromGoogleSheets(true)" id="header-sync-btn" title="Sync latest status from Google Sheets"
+          class="hidden items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold transition">
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5" id="header-sync-icon"></i>
+          <span class="hidden sm:inline">Sync</span>
+        </button>
+        <button onclick="switchTab('settings')" id="header-sync-pill"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer">
+          <span id="header-sync-dot" class="w-2 h-2 rounded-full"></span>
+          <span id="header-sync-text">Local Mode</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="max-w-6xl mx-auto px-2 sm:px-6 border-t border-slate-100">
+      <div class="flex overflow-x-auto no-scrollbar gap-1 py-1.5" role="tablist">
+        <button id="nav-form" onclick="switchTab('form')" role="tab"
+          class="tab-btn flex-1 min-w-max flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition">
+          <i data-lucide="clipboard-check" class="w-4 h-4 shrink-0"></i>
+          <span>Borrow / Return <span class="hidden md:inline font-normal opacity-80">(ខ្ចី / សង)</span></span>
+        </button>
+
+        <button id="nav-dashboard" onclick="switchTab('dashboard')" role="tab"
+          class="tab-btn flex-1 min-w-max flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition">
+          <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i>
+          <span>Dashboard &amp; Excel <span class="hidden md:inline font-normal opacity-80">(បញ្ជី)</span></span>
+        </button>
+
+        <button id="nav-qr" onclick="switchTab('qr')" role="tab"
+          class="tab-btn flex-1 min-w-max flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition">
+          <i data-lucide="qr-code" class="w-4 h-4 shrink-0"></i>
+          <span>QR Codes <span class="hidden md:inline font-normal opacity-80">(មជ្ឈមណ្ឌល QR)</span></span>
+        </button>
+
+        <button id="nav-settings" onclick="switchTab('settings')" role="tab"
+          class="tab-btn flex-1 min-w-max flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition">
+          <i data-lucide="cloud" class="w-4 h-4 shrink-0"></i>
+          <span>Online Sync <span class="hidden md:inline font-normal opacity-80">(ភ្ជាប់អនឡាញ)</span></span>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <main class="no-print flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6">
+
+    <!-- =================================================================== -->
+    <!-- TAB 1: BORROW / RETURN FORM (ខ្ចី / សង)                             -->
+    <!-- =================================================================== -->
+    <section id="tab-form" class="tab-panel max-w-3xl mx-auto space-y-4">
+
+      <!-- Prominent Camera QR Scan CTA -->
+      <div class="bg-gradient-to-r from-slate-900 to-slate-800 rounded-2xl p-4 sm:p-5 text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
+            <i data-lucide="scan-line" class="w-6 h-6 text-blue-300"></i>
+          </div>
+          <div>
+            <h2 class="text-sm sm:text-base font-bold leading-tight">Scan Projector QR Code</h2>
+            <p class="text-xs text-slate-300 mt-0.5">ស្កេន QR Code នៅលើម៉ាស៊ីនបញ្ចាំង ដើម្បីខ្ចី ឬ សងភ្លាមៗ</p>
+          </div>
+        </div>
+        <button type="button" onclick="openQrScanner()"
+          class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white font-bold text-sm shadow transition shrink-0">
+          <i data-lucide="camera" class="w-4 h-4"></i>
+          <span>Scan QR Camera</span>
+        </button>
+      </div>
+
+      <!-- Locked Projector Alert Banner (Shown when scanning an ALREADY BORROWED projector) -->
+      <div id="locked-scan-banner" class="hidden rounded-2xl bg-rose-50 border-2 border-rose-200 p-4 sm:p-5 space-y-3">
+        <div class="flex items-start gap-3">
+          <div class="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0">
+            <i data-lucide="lock" class="w-5 h-5"></i>
+          </div>
+          <div class="min-w-0 flex-1">
+            <h3 class="text-sm sm:text-base font-extrabold text-rose-950" id="locked-banner-title">
+              Projector Already Borrowed!
+            </h3>
+            <p class="text-xs sm:text-sm text-rose-800 mt-1 leading-relaxed" id="locked-banner-en"></p>
+            <p class="text-xs text-rose-700 mt-1 leading-relaxed" id="locked-banner-kh"></p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <button type="button" onclick="pickAnotherAvailableProjector()"
+            class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">
+            <i data-lucide="arrow-left-right" class="w-4 h-4"></i>
+            <span>Pick Another Available Projector (ជ្រើសរើសម៉ាស៊ីនផ្សេង)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Main Form Card -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-5 sm:p-7 space-y-6">
+
+          <!-- Mode Switcher (Borrow vs Return) -->
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+              1. Select Mode / ជ្រើសរើសប្រតិបត្តិការ
+            </label>
+            <div class="grid grid-cols-2 gap-3 p-1.5 bg-slate-100 rounded-2xl">
+              <button type="button" id="btn-mode-borrow" onclick="handleModeSwitchClick('BORROW')"
+                class="flex items-center justify-center gap-2 py-3.5 px-3 rounded-xl font-bold text-xs sm:text-sm transition-all">
+                <i data-lucide="log-out" class="w-4 h-4 shrink-0"></i>
+                <span class="truncate">Borrow / ខ្ចី</span>
+              </button>
+              <button type="button" id="btn-mode-return" onclick="handleModeSwitchClick('RETURN')"
+                class="flex items-center justify-center gap-2 py-3.5 px-3 rounded-xl font-bold text-xs sm:text-sm transition-all">
+                <i data-lucide="log-in" class="w-4 h-4 shrink-0"></i>
+                <span class="truncate">Return / សង</span>
+              </button>
+            </div>
+            <p id="mode-lock-hint" class="hidden text-xs text-rose-600 font-medium mt-2 flex items-center gap-1.5">
+              <i data-lucide="info" class="w-3.5 h-3.5 shrink-0"></i>
+              <span>Borrow mode is locked for this projector because it is currently in use. Click "Pick Another Available Projector" above to borrow a different one.</span>
+            </p>
+          </div>
+
+          <form id="projector-form" onsubmit="handleFormSubmit(event)" class="space-y-6">
+
+            <!-- Interactive Projector Selector Grid -->
+            <div>
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                <label class="block text-sm font-bold text-slate-900">
+                  2. Select Projector <span class="text-slate-500 font-normal">(ជ្រើសរើសម៉ាស៊ីនបញ្ចាំង)</span> <span class="text-rose-500">*</span>
+                </label>
+                <span id="selected-projector-pill" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600">
+                  None Selected
+                </span>
+              </div>
+
+              <!-- Empty / All-Borrowed Notice -->
+              <div id="picker-empty-notice" class="hidden mb-3 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm flex items-start gap-2.5">
+                <i data-lucide="alert-triangle" class="w-5 h-5 text-amber-600 shrink-0 mt-0.5"></i>
+                <div id="picker-empty-text"></div>
+              </div>
+
+              <!-- 3x3 Interactive Grid -->
+              <div id="projector-picker-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <!-- Populated by JS -->
+              </div>
+
+              <!-- Active Borrow Summary Card (Shown in RETURN mode when a borrowed projector is selected) -->
+              <div id="return-borrow-summary" class="hidden mt-4 p-4 rounded-xl bg-emerald-50/80 border border-emerald-200 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 text-emerald-900 font-bold text-sm">
+                    <i data-lucide="file-clock" class="w-4 h-4 text-emerald-600"></i>
+                    <span>Active Borrow Record / ព័ត៌មានអ្នកខ្ចីបច្ចុប្បន្ន</span>
+                  </div>
+                  <button type="button" onclick="fillBorrowerInfo()"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                    <span>Fill Borrower Info (បំពេញស្វ័យប្រវត្តិ)</span>
+                  </button>
+                </div>
+                <div id="return-summary-details" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs text-emerald-950"></div>
+              </div>
+            </div>
+
+            <!-- Student Details -->
+            <div class="space-y-4 pt-2 border-t border-slate-100">
+              <p class="text-xs font-bold uppercase tracking-wider text-slate-500">
+                3. Student Information / ព័ត៌មាននិស្សិត
+              </p>
+
+              <!-- Student Name -->
+              <div>
+                <label for="input-name" class="block text-sm font-semibold text-slate-800 mb-1.5">
+                  Student Name <span class="text-slate-500 font-normal">(ឈ្មោះនិស្សិត)</span> <span class="text-rose-500">*</span>
+                </label>
+                <input type="text" id="input-name" required placeholder="e.g., Sok Dara / សុខ តារា"
+                  class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm sm:text-base text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+              </div>
+
+              <!-- Department & Class -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label for="input-department" class="block text-sm font-semibold text-slate-800 mb-1.5">
+                    Department <span class="text-slate-500 font-normal">(ដេប៉ាតឺម៉ង់)</span> <span class="text-rose-500">*</span>
+                  </label>
+                  <input type="text" id="input-department" list="dept-suggestions" required placeholder="e.g., ITE, BIOE, TEE..."
+                    class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm sm:text-base text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+                  <datalist id="dept-suggestions">
+                    <option value="ITE">Information Technology Engineering (ITE)</option>
+                    <option value="BIOE">Bio-Engineering (BIOE)</option>
+                    <option value="TEE">Telecommunication & Electronic Engineering (TEE)</option>
+                    <option value="ASDS">Automation & Supply Chain Systems (ASDS)</option>
+                    <option value="DSE">Data Science and Engineering (DSE)</option>
+                    <option value="FE">Faculty of Engineering (FE)</option>
+                  </datalist>
+                </div>
+
+                <div>
+                  <label for="input-class" class="block text-sm font-semibold text-slate-800 mb-1.5">
+                    Class / Group <span class="text-slate-500 font-normal">(ថ្នាក់ / ក្រុម)</span> <span class="text-rose-500">*</span>
+                  </label>
+                  <input type="text" id="input-class" required placeholder="e.g., M1 / Room 204"
+                    class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm sm:text-base text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+                </div>
+              </div>
+
+              <!-- Date & Time -->
+              <div class="grid grid-cols-2 gap-4">
+                <div>
+                  <label for="input-date" class="block text-sm font-semibold text-slate-800 mb-1.5">
+                    Date <span class="text-slate-500 font-normal">(កាលបរិច្ឆេទ)</span> <span class="text-rose-500">*</span>
+                  </label>
+                  <input type="date" id="input-date" required
+                    class="w-full rounded-xl border border-slate-300 px-3.5 py-3 text-sm sm:text-base text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+                </div>
+                <div>
+                  <label for="input-time" class="block text-sm font-semibold text-slate-800 mb-1.5">
+                    Time <span class="text-slate-500 font-normal">(ម៉ោង)</span> <span class="text-rose-500">*</span>
+                  </label>
+                  <input type="time" id="input-time" required
+                    class="w-full rounded-xl border border-slate-300 px-3.5 py-3 text-sm sm:text-base text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Accessories Checklist -->
+            <div class="pt-2 border-t border-slate-100">
+              <div class="flex items-center justify-between mb-2.5">
+                <label class="block text-sm font-semibold text-slate-800">
+                  4. Accessories <span class="text-slate-500 font-normal">(ឧបករណ៍ភ្ជាប់មកជាមួយ ✅)</span>
+                </label>
+                <button type="button" onclick="toggleAllAccessories()" id="btn-toggle-acc"
+                  class="text-xs font-bold text-blue-600 hover:text-blue-800 px-2.5 py-1 rounded-lg hover:bg-blue-50 transition">
+                  Select All / ជ្រើសរើសទាំងអស់
+                </button>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label class="cursor-pointer select-none flex items-center gap-3 p-3.5 rounded-xl border-2 border-slate-200 hover:border-blue-300 bg-slate-50/50 transition has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50/60">
+                  <input type="checkbox" id="chk-power" checked class="w-5 h-5 rounded accent-blue-600 shrink-0" />
+                  <div class="leading-tight">
+                    <div class="text-sm font-bold text-slate-900">Power ✅</div>
+                    <div class="text-xs text-slate-500">ខ្សែភ្លើង Power</div>
+                  </div>
+                </label>
+
+                <label class="cursor-pointer select-none flex items-center gap-3 p-3.5 rounded-xl border-2 border-slate-200 hover:border-blue-300 bg-slate-50/50 transition has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50/60">
+                  <input type="checkbox" id="chk-hdmi" checked class="w-5 h-5 rounded accent-blue-600 shrink-0" />
+                  <div class="leading-tight">
+                    <div class="text-sm font-bold text-slate-900">HDMI ✅</div>
+                    <div class="text-xs text-slate-500">ខ្សែ HDMI</div>
+                  </div>
+                </label>
+
+                <label class="cursor-pointer select-none flex items-center gap-3 p-3.5 rounded-xl border-2 border-slate-200 hover:border-blue-300 bg-slate-50/50 transition has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50/60">
+                  <input type="checkbox" id="chk-extension" checked class="w-5 h-5 rounded accent-blue-600 shrink-0" />
+                  <div class="leading-tight">
+                    <div class="text-sm font-bold text-slate-900">ខ្សែព្រឺភ្លើង ✅</div>
+                    <div class="text-xs text-slate-500">Extension Cord</div>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <!-- Submit Button -->
+            <button type="submit" id="btn-submit"
+              class="w-full py-4 px-6 rounded-xl font-bold text-base text-white shadow-md hover:shadow-lg active:scale-[0.99] transition flex items-center justify-center gap-2.5">
+              <span id="submit-spinner" class="hidden w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+              <span id="submit-btn-text">Submit Borrow (បញ្ជូនការខ្ចី)</span>
+            </button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: DASHBOARD & EXCEL EXPORT (បញ្ជី និង ទាញយក Excel)             -->
+    <!-- =================================================================== -->
+    <section id="tab-dashboard" class="tab-panel hidden space-y-6">
+
+      <!-- Summary Stat Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm">
+          <p class="text-xs font-semibold text-slate-500 uppercase">Total Projectors</p>
+          <p class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1" id="stat-total">9</p>
+          <p class="text-xs text-slate-400 mt-0.5">ម៉ាស៊ីនសរុប</p>
+        </div>
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm">
+          <p class="text-xs font-semibold text-emerald-600 uppercase">Available</p>
+          <p class="text-2xl sm:text-3xl font-extrabold text-emerald-600 mt-1" id="stat-available">9</p>
+          <p class="text-xs text-slate-400 mt-0.5">ទំនេរអាចខ្ចីបាន</p>
+        </div>
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm">
+          <p class="text-xs font-semibold text-rose-600 uppercase">Borrowed (Locked)</p>
+          <p class="text-2xl sm:text-3xl font-extrabold text-rose-600 mt-1" id="stat-borrowed">0</p>
+          <p class="text-xs text-slate-400 mt-0.5">កំពុងត្រូវបានខ្ចី</p>
+        </div>
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm">
+          <p class="text-xs font-semibold text-blue-600 uppercase">Total Logs</p>
+          <p class="text-2xl sm:text-3xl font-extrabold text-blue-600 mt-1" id="stat-logs">0</p>
+          <p class="text-xs text-slate-400 mt-0.5">ប្រវត្តិសរុប</p>
+        </div>
+      </div>
+
+      <!-- Live Projector Status Cards -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">Live Projector Status</h2>
+            <p class="text-xs text-slate-500">ស្ថានភាពម៉ាស៊ីនបញ្ចាំងទាំង 9 គ្រឿង</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="exportToExcel()"
+              class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-semibold text-xs sm:text-sm shadow-sm transition">
+              <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+              <span>Download Excel (.xlsx)</span>
+            </button>
+            <button onclick="openResetConfirmModal()"
+              class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-600 font-semibold text-xs transition">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+              <span>Reset Data</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="dashboard-status-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <!-- Searchable & Filterable Transaction Log Table -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-5 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">Transaction History</h2>
+            <p class="text-xs text-slate-500">តារាងប្រវត្តិការខ្ចី និងសង</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Action Filter Pills -->
+            <div class="inline-flex bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+              <button onclick="setLogFilter('ALL')" id="log-filter-ALL" class="log-filter-btn px-3 py-1.5 rounded-lg transition">All</button>
+              <button onclick="setLogFilter('BORROW')" id="log-filter-BORROW" class="log-filter-btn px-3 py-1.5 rounded-lg transition">Borrow</button>
+              <button onclick="setLogFilter('RETURN')" id="log-filter-RETURN" class="log-filter-btn px-3 py-1.5 rounded-lg transition">Return</button>
+            </div>
+
+            <!-- Projector Filter Select -->
+            <select id="log-projector-filter" onchange="renderLogsTable()"
+              class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="ALL">All Projectors</option>
+            </select>
+
+            <!-- Search Input -->
+            <div class="relative flex-1 min-w-[160px] sm:w-52">
+              <input type="text" id="log-search" oninput="renderLogsTable()" placeholder="Search name, dept, class..."
+                class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+            </div>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                <th class="py-3 px-3 font-semibold">#</th>
+                <th class="py-3 px-3 font-semibold">Action</th>
+                <th class="py-3 px-3 font-semibold">Projector</th>
+                <th class="py-3 px-3 font-semibold">Student Name</th>
+                <th class="py-3 px-3 font-semibold">Dept</th>
+                <th class="py-3 px-3 font-semibold">Class</th>
+                <th class="py-3 px-3 font-semibold">Date</th>
+                <th class="py-3 px-3 font-semibold">Time</th>
+                <th class="py-3 px-2 font-semibold text-center">Power</th>
+                <th class="py-3 px-2 font-semibold text-center">HDMI</th>
+                <th class="py-3 px-2 font-semibold text-center">ខ្សែព្រឺភ្លើង</th>
+              </tr>
+            </thead>
+            <tbody id="logs-table-body" class="divide-y divide-slate-100">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 3: ORGANIZED QR CODE GALLERY FOR VIEWERS (មជ្ឈមណ្ឌល QR)         -->
+    <!-- =================================================================== -->
+    <section id="tab-qr" class="tab-panel hidden space-y-5">
+
+      <!-- Top Viewer Toolbar -->
+      <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+              <i data-lucide="qr-code" class="w-5 h-5 text-blue-600"></i>
+              <span>Organized QR Code Viewer</span>
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">មជ្ឈមណ្ឌល QR Code សម្រាប់និស្សិតស្កេន និងបោះពុម្ព (FE-09 ដល់ FE-34)</p>
+          </div>
+
+          <!-- Live Summary Counters -->
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold">
+              Total: <span id="qr-count-total">9</span>
+            </span>
+            <span class="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
+              Available: <span id="qr-count-available">9</span>
+            </span>
+            <span class="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">
+              Borrowed: <span id="qr-count-borrowed">0</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Filter Pills, Search, View Toggle & Action Buttons -->
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-3 border-t border-slate-100">
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Filter Pills -->
+            <div class="inline-flex bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+              <button onclick="setQrFilter('ALL')" id="qr-filter-ALL" class="qr-filter-btn px-3 py-1.5 rounded-lg transition">All (ទាំងអស់)</button>
+              <button onclick="setQrFilter('AVAILABLE')" id="qr-filter-AVAILABLE" class="qr-filter-btn px-3 py-1.5 rounded-lg transition">Available Only (ទំនេរ)</button>
+              <button onclick="setQrFilter('BORROWED')" id="qr-filter-BORROWED" class="qr-filter-btn px-3 py-1.5 rounded-lg transition">Borrowed (កំពុងប្រើ)</button>
+            </div>
+
+            <!-- Search Input -->
+            <div class="relative flex-1 min-w-[150px] sm:w-48">
+              <input type="text" id="qr-search" oninput="renderQrGallery()" placeholder="Search FE-21..."
+                class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- View Mode Toggle -->
+            <div class="inline-flex bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+              <button onclick="setQrViewMode('GRID')" id="qr-view-GRID" class="qr-view-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition">
+                <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
+                <span>Grid</span>
+              </button>
+              <button onclick="setQrViewMode('LIST')" id="qr-view-LIST" class="qr-view-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition">
+                <i data-lucide="list" class="w-3.5 h-3.5"></i>
+                <span>List</span>
+              </button>
+            </div>
+
+            <!-- Collapsible URL Settings Toggle -->
+            <button onclick="toggleUrlSettings()" id="btn-toggle-url-settings"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
+              <i data-lucide="link" class="w-3.5 h-3.5"></i>
+              <span>URL Settings</span>
+            </button>
+
+            <!-- Print Organized A4 Sheet -->
+            <button onclick="printOrganizedSheet()"
+              class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">
+              <i data-lucide="printer" class="w-4 h-4"></i>
+              <span>Print A4 Sheet</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Collapsible Deployment URL Settings Panel (Hidden by Default) -->
+        <div id="qr-url-settings-panel" class="hidden pt-3 border-t border-slate-100 bg-slate-50 -mx-4 sm:-mx-5 px-4 sm:px-5 pb-4 rounded-b-2xl">
+          <label for="qr-base-url" class="block text-xs font-bold text-slate-700 mb-1.5">
+            Live Deployed Website URL (ដាក់ Link វេបសាយរបស់អ្នក ឧ. Vercel / GitHub Pages)
+          </label>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input type="url" id="qr-base-url" oninput="renderQrGallery()"
+              class="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <button type="button" onclick="resetQrBaseUrl()"
+              class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold transition">
+              Reset Default
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500 mt-1.5">
+            Each QR code encodes <code class="bg-slate-200 px-1.5 py-0.5 rounded">BASE_URL?projector=FE-XX</code> and updates live.
+          </p>
+        </div>
+      </div>
+
+      <!-- QR Gallery Container (Grid or Compact List) -->
+      <div id="qr-gallery-container">
+        <!-- Populated by JS -->
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 4: ONLINE DEPLOY & REAL-TIME GOOGLE SHEETS SYNC                 -->
+    <!-- =================================================================== -->
+    <section id="tab-settings" class="tab-panel hidden max-w-3xl mx-auto space-y-5">
+
+      <!-- Two-Way Google Sheets Sync Card -->
+      <div class="bg-white rounded-2xl p-5 sm:p-7 border border-slate-200 shadow-sm space-y-5">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Real-Time Google Sheets Sync (2-Way)</h2>
+            <p class="text-xs text-slate-500 mt-0.5">ភ្ជាប់ Google Sheets ដើម្បីចែករំលែកស្ថានភាព Lock ម៉ាស៊ីនបញ្ចាំងរវាងទូរស័ព្ទនិស្សិតទាំងអស់</p>
+          </div>
+          <span id="settings-status-badge" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold"></span>
+        </div>
+
+        <div>
+          <label for="input-script-url" class="block text-sm font-semibold text-slate-800 mb-1.5">
+            Google Apps Script Web App URL
+          </label>
+          <input type="url" id="input-script-url" placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+            class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <p class="text-xs text-slate-500 mt-1.5">
+            When configured, the app automatically pulls (`GET`) the latest records on load and pushes (`POST`) every new borrow/return to Google Sheets.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap gap-2.5">
+          <button onclick="saveScriptUrl()" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-sm transition">
+            Save &amp; Connect
+          </button>
+          <button onclick="syncFromGoogleSheets(true)" id="btn-sync-now" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm transition">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+            <span>Sync Now</span>
+          </button>
+          <button onclick="clearScriptUrl()" class="px-4 py-2.5 rounded-xl text-rose-600 hover:bg-rose-50 font-semibold text-sm transition ml-auto">
+            Disconnect
+          </button>
+        </div>
+      </div>
+
+      <!-- Ready-to-Copy Google Apps Script (doGet + doPost) -->
+      <div class="bg-white rounded-2xl p-5 sm:p-7 border border-slate-200 shadow-sm space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm sm:text-base font-bold text-slate-900">Google Apps Script Code (doGet + doPost)</h3>
+            <p class="text-xs text-slate-500">Paste into Google Sheets → Extensions → Apps Script → Deploy as Web App (Anyone)</p>
+          </div>
+          <button onclick="copyAppsScript()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition shrink-0">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            <span>Copy Code</span>
+          </button>
+        </div>
+        <pre id="apps-script-code" class="bg-slate-900 text-slate-100 text-xs p-4 rounded-xl overflow-x-auto leading-relaxed">function getOrInitSheet() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName("Borrow_Return_Log") || ss.getActiveSheet();
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow([
+      "RecordID", "Action", "ProjectorID", "StudentName", "Department",
+      "Class", "Date", "Time", "Power", "HDMI", "ExtensionCord", "Timestamp"
+    ]);
+  }
+  return sheet;
+}
+
+function doGet(e) {
+  var sheet = getOrInitSheet();
+  var rows = sheet.getDataRange().getValues();
+  var records = [];
+  for (var i = 1; i &lt; rows.length; i++) {
+    var r = rows[i];
+    if (!r[1] || !r[2]) continue;
+    records.push({
+      id: String(r[0]),
+      action: String(r[1]).toUpperCase(),
+      projector: String(r[2]).toUpperCase(),
+      name: String(r[3]),
+      department: String(r[4]),
+      classRoom: String(r[5]),
+      date: String(r[6]),
+      time: String(r[7]),
+      power: r[8] === true || r[8] === "Yes" || r[8] === "✅",
+      hdmi: r[9] === true || r[9] === "Yes" || r[9] === "✅",
+      extension: r[10] === true || r[10] === "Yes" || r[10] === "✅",
+      timestamp: String(r[11] || "")
+    });
+  }
+  records.reverse();
+  return ContentService.createTextOutput(JSON.stringify({ status: "ok", records: records }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  var sheet = getOrInitSheet();
+  var d = JSON.parse(e.postData.contents);
+  sheet.appendRow([
+    d.id, d.action, d.projector, d.name, d.department, d.classRoom,
+    d.date, d.time, d.power ? "Yes" : "No", d.hdmi ? "Yes" : "No",
+    d.extension ? "Yes" : "No", d.timestamp || new Date().toISOString()
+  ]);
+  return ContentService.createTextOutput(JSON.stringify({ status: "ok" }))
+    .setMimeType(ContentService.MimeType.JSON);
+}</pre>
+      </div>
+
+      <!-- Free Online Deployment Guide -->
+      <div class="bg-white rounded-2xl p-5 sm:p-7 border border-slate-200 shadow-sm space-y-3">
+        <h3 class="text-sm sm:text-base font-bold text-slate-900">How to Deploy Online for Free (របៀបដាក់អនឡាញដោយឥតគិតថ្លៃ)</h3>
+        <ol class="list-decimal list-inside space-y-2 text-xs sm:text-sm text-slate-700 leading-relaxed">
+          <li>Save this single file as <code class="bg-slate-100 px-1.5 py-0.5 rounded font-semibold">index.html</code>.</li>
+          <li>Upload it to <strong>Netlify Drop</strong> (<span class="text-blue-600">app.netlify.com/drop</span>), <strong>Vercel</strong>, or <strong>GitHub Pages</strong> to get a free HTTPS link.</li>
+          <li>Open the <strong>QR Codes</strong> tab → click <strong>URL Settings</strong> → paste your live HTTPS link → click <strong>Print A4 Sheet</strong> to print and stick the QR codes on projectors <strong>FE-09</strong> through <strong>FE-34</strong>.</li>
+        </ol>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== PRINT-ONLY A4 3x3 SHEET ==================== -->
+  <div id="print-sheet-container">
+    <div style="text-align:center; margin-bottom:6mm;">
+      <h1 style="font-size:16pt; font-weight:800; margin:0; color:#0f172a;">University Projector QR Codes (FE-09 – FE-34)</h1>
+      <p style="font-size:9pt; color:#475569; margin:2px 0 0 0;">Cut along dashed lines and attach to each projector · ស្កេន QR Code ដើម្បីខ្ចី ឬ សងម៉ាស៊ីនបញ្ចាំង</p>
+    </div>
+    <div id="print-sheet-grid" class="print-grid"></div>
+  </div>
+
+  <!-- ==================== FULL-SCREEN QR ZOOM MODAL ==================== -->
+  <div id="qr-zoom-modal" class="modal-overlay hidden fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="animate-modal bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl">
+      <div class="bg-blue-600 text-white px-6 py-4 flex items-center justify-between">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-blue-100">Projector QR Viewer</p>
+          <h3 id="zoom-modal-id" class="text-2xl font-extrabold tracking-tight">FE-09</h3>
+        </div>
+        <button onclick="closeQrZoomModal()" class="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-6 text-center space-y-4">
+        <div id="zoom-modal-status"></div>
+        <div class="inline-block p-4 bg-white rounded-2xl border-2 border-slate-200 shadow-inner">
+          <div id="zoom-modal-qr" class="qr-render"></div>
+        </div>
+        <div>
+          <p class="text-sm font-bold text-slate-900">Scan to Borrow / Return</p>
+          <p class="text-xs text-slate-500">ស្កេនដើម្បីខ្ចី ឬ សងម៉ាស៊ីនបញ្ចាំង</p>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5 pt-2">
+          <button id="zoom-modal-open-btn" class="py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm transition flex items-center justify-center gap-1.5">
+            <i data-lucide="external-link" class="w-4 h-4"></i>
+            <span>Open Form</span>
+          </button>
+          <button id="zoom-modal-dl-btn" class="py-3 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm transition flex items-center justify-center gap-1.5">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span>Save PNG</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== CAMERA QR SCANNER MODAL ==================== -->
+  <div id="qr-scanner-modal" class="modal-overlay hidden fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="animate-modal bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-slate-900 text-base">Scan Projector QR Code</h3>
+          <p class="text-xs text-slate-500">ស្កេន QR Code នៅលើម៉ាស៊ីនបញ្ចាំង</p>
+        </div>
+        <button onclick="closeQrScanner()" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-4">
+        <div id="qr-reader" class="w-full rounded-xl overflow-hidden bg-slate-950 min-h-[260px]"></div>
+        <p id="qr-scanner-status" class="text-xs text-center text-slate-500 mt-3">
+          Point your camera at any FE-XX projector QR code...
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SUCCESS RECEIPT MODAL ==================== -->
+  <div id="success-modal" class="modal-overlay hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="animate-modal bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl">
+      <div id="receipt-header" class="bg-emerald-600 text-white px-6 py-5 text-center">
+        <div class="w-12 h-12 rounded-full bg-white/20 flex items-center justify-center mx-auto mb-2.5">
+          <i data-lucide="check" class="w-7 h-7 text-white"></i>
+        </div>
+        <h3 class="text-lg font-extrabold" id="receipt-title">Submit Successful!</h3>
+        <p class="text-sm text-white/90" id="receipt-subtitle">បញ្ជូនទិន្នន័យជោគជ័យ!</p>
+      </div>
+      <div class="p-5 space-y-4 text-sm">
+        <div id="receipt-content" class="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-2"></div>
+        <button onclick="closeSuccessModal()" class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition">
+          Done (រួចរាល់)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== RESET DATA CONFIRMATION MODAL ==================== -->
+  <div id="reset-confirm-modal" class="modal-overlay hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="animate-modal bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center gap-3 text-rose-600">
+        <div class="w-10 h-10 rounded-xl bg-rose-100 flex items-center justify-center shrink-0">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <h3 class="text-base font-extrabold text-slate-900">Reset All Local Data?</h3>
+      </div>
+      <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+        This will clear all local borrow/return logs and unlock all 9 projectors back to <strong>Available</strong>. (Google Sheets data is not deleted.)
+      </p>
+      <div class="flex gap-2.5 pt-1">
+        <button onclick="closeResetConfirmModal()" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition">
+          Cancel
+        </button>
+        <button onclick="confirmResetData()" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm transition">
+          Yes, Reset
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST CONTAINER ==================== -->
+  <div id="toast-container" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2.5rem)] pointer-events-none"></div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script>
+    // =========================================================================
+    // CONSTANTS & STATE
+    // =========================================================================
+    const PROJECTORS = [
+      "FE-09", "FE-13", "FE-21", "FE-27", "FE-28",
+      "FE-30", "FE-32", "FE-33", "FE-34"
+    ];
+
+    const STORAGE_KEY_LOGS = "uni_projector_logs_v2";
+    const STORAGE_KEY_SCRIPT = "uni_projector_script_url_v2";
+    const STORAGE_KEY_BASEURL = "uni_projector_qr_baseurl_v2";
+
+    let currentMode = "BORROW";        // "BORROW" | "RETURN"
+    let selectedProjector = "";        // Currently selected projector ID in form
+    let lockedToReturnProjector = null;// Set when scanning an already-borrowed projector
+    let currentLogFilter = "ALL";      // "ALL" | "BORROW" | "RETURN"
+    let currentQrFilter = "ALL";       // "ALL" | "AVAILABLE" | "BORROWED"
+    let currentQrViewMode = "GRID";    // "GRID" | "LIST"
+    let html5QrCodeInstance = null;
+
+    // =========================================================================
+    // STORAGE & LIVE PROJECTOR STATE
+    // =========================================================================
+    function getLogs() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_LOGS);
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveLogs(logs) {
+      try {
+        localStorage.setItem(STORAGE_KEY_LOGS, JSON.stringify(logs));
+      } catch (e) {
+        showToast("Unable to save to local storage.", "error");
+      }
+    }
+
+    function getScriptUrl() {
+      try {
+        return (localStorage.getItem(STORAGE_KEY_SCRIPT) || "").trim();
+      } catch (e) {
+        return "";
+      }
+    }
+
+    /**
+     * Computes live state of each projector from logs (newest first).
+     * Returns: { "FE-09": { status: "AVAILABLE"|"BORROWED", activeBorrow: log|null, lastLog: log|null } }
+     */
+    function getProjectorStateMap() {
+      const logs = getLogs();
+      const map = {};
+      PROJECTORS.forEach(id => {
+        map[id] = { status: "AVAILABLE", activeBorrow: null, lastLog: null };
+      });
+      for (const log of logs) {
+        const pid = (log.projector || "").toUpperCase();
+        if (map[pid] && !map[pid].lastLog) {
+          const isBorrowed = (log.action || "").toUpperCase() === "BORROW";
+          map[pid] = {
+            status: isBorrowed ? "BORROWED" : "AVAILABLE",
+            activeBorrow: isBorrowed ? log : null,
+            lastLog: log
+          };
+        }
+      }
+      return map;
+    }
+
+    function getTodayDate() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function getCurrentTime() {
+      const d = new Date();
+      return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    function refreshIcons() {
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // =========================================================================
+    // TOAST NOTIFICATIONS
+    // =========================================================================
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      const el = document.createElement("div");
+      const styles = {
+        success: "bg-emerald-600 text-white",
+        error: "bg-rose-600 text-white",
+        warning: "bg-amber-600 text-white",
+        info: "bg-slate-900 text-white"
+      };
+      el.className = `animate-toast pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-semibold ${styles[type] || styles.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        el.style.transition = "opacity 0.25s";
+        setTimeout(() => el.remove(), 250);
+      }, 3400);
+    }
+
+    // =========================================================================
+    // NAVIGATION TABS
+    // =========================================================================
+    function switchTab(tabName) {
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
+      document.getElementById(`tab-${tabName}`).classList.remove("hidden");
+
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.classList.remove("bg-blue-600", "text-white", "shadow-sm");
+        btn.classList.add("text-slate-600", "hover:bg-slate-100");
+      });
+      const active = document.getElementById(`nav-${tabName}`);
+      if (active) {
+        active.classList.remove("text-slate-600", "hover:bg-slate-100");
+        active.classList.add("bg-blue-600", "text-white", "shadow-sm");
+      }
+
+      if (tabName === "form") renderProjectorPicker();
+      if (tabName === "dashboard") renderDashboard();
+      if (tabName === "qr") renderQrGallery();
+      if (tabName === "settings") updateSyncIndicators();
+      refreshIcons();
+    }
+
+    // =========================================================================
+    // TAB 1: STRICT BORROW LOCKING & INTERACTIVE PICKER
+    // =========================================================================
+    function handleModeSwitchClick(targetMode) {
+      // If locked to RETURN because user scanned an already-borrowed projector, block BORROW click
+      if (targetMode === "BORROW" && lockedToReturnProjector) {
+        showToast(`${lockedToReturnProjector} is currently borrowed. Click "Pick Another Available Projector" to borrow a different one.`, "warning");
+        return;
+      }
+      setMode(targetMode);
+    }
+
+    function setMode(mode) {
+      currentMode = mode === "RETURN" ? "RETURN" : "BORROW";
+      const btnBorrow = document.getElementById("btn-mode-borrow");
+      const btnReturn = document.getElementById("btn-mode-return");
+      const submitBtn = document.getElementById("btn-submit");
+      const submitText = document.getElementById("submit-btn-text");
+      const lockHint = document.getElementById("mode-lock-hint");
+
+      // Clear selection if current selection is invalid for the new mode
+      const stateMap = getProjectorStateMap();
+      if (selectedProjector) {
+        const st = stateMap[selectedProjector]?.status;
+        if (currentMode === "BORROW" && st === "BORROWED") selectedProjector = "";
+        if (currentMode === "RETURN" && st === "AVAILABLE") selectedProjector = "";
+      }
+
+      if (currentMode === "BORROW") {
+        btnBorrow.className = "flex items-center justify-center gap-2 py-3.5 px-3 rounded-xl font-bold text-xs sm:text-sm transition-all bg-blue-600 text-white shadow-sm";
+        btnReturn.className = "flex items-center justify-center gap-2 py-3.5 px-3 rounded-xl font-bold text-xs sm:text-sm transition-all text-slate-600 hover:text-slate-900";
+        submitBtn.className = "w-full py-4 px-6 rounded-xl font-bold text-base text-white bg-blue-600 hover:bg-blue-700 shadow-md hover:shadow-lg active:scale-[0.99] transition flex items-center justify-center gap-2.5";
+        submitText.textContent = "Submit Borrow (បញ្ជូនការខ្ចី)";
+        lockHint.classList.add("hidden");
+      } else {
+        btnReturn.className = "flex items-center justify-center gap-2 py-3.5 px-3 rounded-xl font-bold text-xs sm:text-sm transition-all bg-emerald-600 text-white shadow-sm";
+        if (lockedToReturnProjector) {
+          btnBorrow.className = "flex items-center justify-center gap-2 py-3.5 px-3 rounded-xl font-bold text-xs sm:text-sm transition-all text-slate-400 bg-slate-200/70 cursor-not-allowed opacity-70";
+          lockHint.classList.remove("hidden");
+        } else {
+          btnBorrow.className = "flex items-center justify-center gap-2 py-3.5 px-3 rounded-xl font-bold text-xs sm:text-sm transition-all text-slate-600 hover:text-slate-900";
+          lockHint.classList.add("hidden");
+        }
+        submitBtn.className = "w-full py-4 px-6 rounded-xl font-bold text-base text-white bg-emerald-600 hover:bg-emerald-700 shadow-md hover:shadow-lg active:scale-[0.99] transition flex items-center justify-center gap-2.5";
+        submitText.textContent = "Submit Return (បញ្ជូនការសង)";
+      }
+
+      renderProjectorPicker();
+      refreshIcons();
+    }
+
+    function pickAnotherAvailableProjector() {
+      lockedToReturnProjector = null;
+      selectedProjector = "";
+      document.getElementById("locked-scan-banner").classList.add("hidden");
+      setMode("BORROW");
+      showToast("Switched to Borrow mode. Please choose an available projector.", "info");
+    }
+
+    function renderProjectorPicker() {
+      const stateMap = getProjectorStateMap();
+      const grid = document.getElementById("projector-picker-grid");
+      const emptyNotice = document.getElementById("picker-empty-notice");
+      const emptyText = document.getElementById("picker-empty-text");
+      const pill = document.getElementById("selected-projector-pill");
+
+      let availableCount = 0;
+      let borrowedCount = 0;
+      PROJECTORS.forEach(id => {
+        if (stateMap[id].status === "BORROWED") borrowedCount++;
+        else availableCount++;
+      });
+
+      // Empty notices
+      if (currentMode === "BORROW" && availableCount === 0) {
+        emptyNotice.classList.remove("hidden");
+        emptyText.innerHTML = `<strong>No projectors are currently available to borrow.</strong> All 9 projectors are in use. (ម៉ាស៊ីនបញ្ចាំងទាំង 9 គ្រឿងកំពុងត្រូវបានខ្ចីអស់ហើយ)`;
+      } else if (currentMode === "RETURN" && borrowedCount === 0) {
+        emptyNotice.classList.remove("hidden");
+        emptyText.innerHTML = `<strong>No projectors are currently borrowed.</strong> All 9 projectors are already available in storage. (មិនមានម៉ាស៊ីនបញ្ចាំងណាត្រូវសងទេ)`;
+      } else {
+        emptyNotice.classList.add("hidden");
+      }
+
+      // Synced status pill
+      if (selectedProjector) {
+        pill.className = currentMode === "BORROW"
+          ? "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800"
+          : "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800";
+        pill.textContent = `Selected: ${selectedProjector}`;
+      } else {
+        pill.className = "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-500";
+        pill.textContent = "None Selected";
+      }
+
+      grid.innerHTML = PROJECTORS.map(id => {
+        const info = stateMap[id];
+        const isBorrowed = info.status === "BORROWED";
+        const isSelected = selectedProjector === id;
+
+        // STRICT LOCKING RULES
+        const isDisabled = (currentMode === "BORROW" && isBorrowed) || (currentMode === "RETURN" && !isBorrowed);
+
+        if (isDisabled) {
+          if (currentMode === "BORROW") {
+            const b = info.activeBorrow;
+            return `
+              <button type="button" onclick="onLockedProjectorClick('${id}')"
+                class="text-left p-3.5 rounded-xl border border-slate-200 bg-slate-100/90 opacity-75 cursor-not-allowed transition flex flex-col justify-between gap-1.5">
+                <div class="flex items-center justify-between gap-2 w-full">
+                  <span class="font-extrabold text-slate-500 text-base line-through">${id}</span>
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">
+                    <i data-lucide="lock" class="w-3 h-3"></i>
+                    In Use / កំពុងប្រើ
+                  </span>
+                </div>
+                <p class="text-[11px] text-slate-500 truncate w-full">
+                  Borrowed by ${escapeHtml(b ? b.name : "Student")} - ${escapeHtml(b ? b.classRoom : "")}
+                </p>
+              </button>
+            `;
+          } else {
+            return `
+              <button type="button" onclick="showToast('${id} is already Available (not borrowed).', 'info')"
+                class="text-left p-3.5 rounded-xl border border-slate-200 bg-slate-50 opacity-60 cursor-not-allowed transition flex flex-col justify-between gap-1.5">
+                <div class="flex items-center justify-between gap-2 w-full">
+                  <span class="font-bold text-slate-400 text-base">${id}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200 text-slate-600">
+                    Available / ទំនេរ
+                  </span>
+                </div>
+                <p class="text-[11px] text-slate-400">Available (Not Borrowed)</p>
+              </button>
+            `;
+          }
+        }
+
+        // Selectable card
+        const activeRing = isSelected
+          ? (currentMode === "BORROW"
+              ? "border-2 border-blue-600 bg-blue-50/70 ring-2 ring-blue-200 shadow-sm"
+              : "border-2 border-emerald-600 bg-emerald-50/70 ring-2 ring-emerald-200 shadow-sm")
+          : "border border-slate-200 bg-white hover:border-blue-400 hover:bg-slate-50";
+
+        const badge = isBorrowed
+          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Borrowed / កំពុងប្រើ</span>`
+          : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">Available / ទំនេរ</span>`;
+
+        const subtext = isBorrowed && info.activeBorrow
+          ? `By ${escapeHtml(info.activeBorrow.name)} · ${escapeHtml(info.activeBorrow.classRoom)}`
+          : "Ready to borrow";
+
+        return `
+          <button type="button" onclick="selectProjectorInForm('${id}')"
+            class="text-left p-3.5 rounded-xl transition flex flex-col justify-between gap-1.5 ${activeRing}">
+            <div class="flex items-center justify-between gap-2 w-full">
+              <span class="font-extrabold text-slate-900 text-base">${id}</span>
+              ${badge}
+            </div>
+            <p class="text-[11px] text-slate-600 truncate w-full">${subtext}</p>
+          </button>
+        `;
+      }).join("");
+
+      renderReturnSummaryCard();
+      refreshIcons();
+    }
+
+    function onLockedProjectorClick(id) {
+      const info = getProjectorStateMap()[id];
+      const b = info?.activeBorrow;
+      showToast(
+        `${id} is currently in use by ${b ? b.name : "another student"} (${b ? b.classRoom : ""}). Cannot borrow until returned.`,
+        "error"
+      );
+    }
+
+    function selectProjectorInForm(id) {
+      selectedProjector = id;
+      renderProjectorPicker();
+    }
+
+    function renderReturnSummaryCard() {
+      const card = document.getElementById("return-borrow-summary");
+      const details = document.getElementById("return-summary-details");
+      if (currentMode !== "RETURN" || !selectedProjector) {
+        card.classList.add("hidden");
+        return;
+      }
+      const info = getProjectorStateMap()[selectedProjector];
+      if (!info || !info.activeBorrow) {
+        card.classList.add("hidden");
+        return;
+      }
+      const b = info.activeBorrow;
+      const accList = [
+        b.power ? "Power ✅" : "Power ❌",
+        b.hdmi ? "HDMI ✅" : "HDMI ❌",
+        b.extension ? "ខ្សែព្រឺភ្លើង ✅" : "ខ្សែព្រឺភ្លើង ❌"
+      ].join(" · ");
+
+      details.innerHTML = `
+        <div><span class="text-emerald-700 font-semibold">Borrower:</span> ${escapeHtml(b.name)}</div>
+        <div><span class="text-emerald-700 font-semibold">Dept / Class:</span> ${escapeHtml(b.department)} · ${escapeHtml(b.classRoom)}</div>
+        <div><span class="text-emerald-700 font-semibold">Borrowed At:</span> ${escapeHtml(b.date)} ${escapeHtml(b.time)}</div>
+        <div><span class="text-emerald-700 font-semibold">Accessories:</span> ${accList}</div>
+      `;
+      card.classList.remove("hidden");
+    }
+
+    function fillBorrowerInfo() {
+      if (!selectedProjector) return;
+      const info = getProjectorStateMap()[selectedProjector];
+      if (!info || !info.activeBorrow) return;
+      const b = info.activeBorrow;
+      document.getElementById("input-name").value = b.name || "";
+      document.getElementById("input-department").value = b.department || "";
+      document.getElementById("input-class").value = b.classRoom || "";
+      document.getElementById("chk-power").checked = Boolean(b.power);
+      document.getElementById("chk-hdmi").checked = Boolean(b.hdmi);
+      document.getElementById("chk-extension").checked = Boolean(b.extension);
+      showToast("Borrower info filled automatically!", "success");
+    }
+
+    /**
+     * Triggered when a QR code is scanned or ?projector=FE-XX is opened.
+     */
+    function handleScannedProjector(projectorId) {
+      const id = (projectorId || "").toUpperCase();
+      if (!PROJECTORS.includes(id)) {
+        showToast(`Invalid projector ID: ${id}`, "error");
+        return;
+      }
+
+      const info = getProjectorStateMap()[id];
+      const banner = document.getElementById("locked-scan-banner");
+
+      if (info.status === "BORROWED") {
+        const b = info.activeBorrow;
+        lockedToReturnProjector = id;
+        selectedProjector = id;
+
+        document.getElementById("locked-banner-title").textContent = `${id} is Currently Borrowed (កំពុងត្រូវបានខ្ចី)`;
+        document.getElementById("locked-banner-en").textContent =
+          `${id} is currently borrowed by ${b ? b.name : "another student"} (${b ? b.classRoom : ""}). Other students cannot borrow this projector until it is returned.`;
+        document.getElementById("locked-banner-kh").textContent =
+          `ម៉ាស៊ីនបញ្ចាំង ${id} កំពុងត្រូវបានខ្ចីដោយ ${b ? b.name : "និស្សិតផ្សេង"} (${b ? b.classRoom : ""})។ និស្សិតផ្សេងមិនអាចខ្ចីបានទេ រហូតដល់មានការសងវិញ។`;
+        banner.classList.remove("hidden");
+
+        setMode("RETURN");
+      } else {
+        lockedToReturnProjector = null;
+        selectedProjector = id;
+        banner.classList.add("hidden");
+        setMode("BORROW");
+        showToast(`${id} is Available! Ready to borrow.`, "success");
+      }
+
+      switchTab("form");
+    }
+
+    function toggleAllAccessories() {
+      const ids = ["chk-power", "chk-hdmi", "chk-extension"];
+      const allChecked = ids.every(i => document.getElementById(i).checked);
+      ids.forEach(i => (document.getElementById(i).checked = !allChecked));
+    }
+
+    async function handleFormSubmit(e) {
+      e.preventDefault();
+
+      if (!selectedProjector) {
+        showToast("Please select a projector first! (សូមជ្រើសរើសម៉ាស៊ីនបញ្ចាំង)", "error");
+        return;
+      }
+
+      // FINAL STRICT VALIDATION CHECK (Prevents duplicate borrowing)
+      const stateMap = getProjectorStateMap();
+      const liveStatus = stateMap[selectedProjector]?.status;
+
+      if (currentMode === "BORROW" && liveStatus === "BORROWED") {
+        showToast(`Blocked! ${selectedProjector} is already borrowed and locked.`, "error");
+        renderProjectorPicker();
+        return;
+      }
+      if (currentMode === "RETURN" && liveStatus === "AVAILABLE") {
+        showToast(`${selectedProjector} is already returned and available.`, "warning");
+        renderProjectorPicker();
+        return;
+      }
+
+      const submitBtn = document.getElementById("btn-submit");
+      const spinner = document.getElementById("submit-spinner");
+      submitBtn.disabled = true;
+      spinner.classList.remove("hidden");
+
+      const record = {
+        id: "REC-" + Date.now(),
+        action: currentMode, // "BORROW" or "RETURN"
+        projector: selectedProjector,
+        name: document.getElementById("input-name").value.trim(),
+        department: document.getElementById("input-department").value.trim(),
+        classRoom: document.getElementById("input-class").value.trim(),
+        date: document.getElementById("input-date").value,
+        time: document.getElementById("input-time").value,
+        power: document.getElementById("chk-power").checked,
+        hdmi: document.getElementById("chk-hdmi").checked,
+        extension: document.getElementById("chk-extension").checked,
+        timestamp: new Date().toISOString()
+      };
+
+      // Save locally
+      const logs = getLogs();
+      logs.unshift(record);
+      saveLogs(logs);
+
+      // Push to Google Sheets if configured
+      const scriptUrl = getScriptUrl();
+      if (scriptUrl) {
+        try {
+          await fetch(scriptUrl, {
+            method: "POST",
+            mode: "no-cors",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify(record)
+          });
+        } catch (err) {
+          console.error("Google Sheets POST failed:", err);
+          showToast("Saved locally. Cloud sync failed.", "warning");
+        }
+      }
+
+      setTimeout(() => {
+        submitBtn.disabled = false;
+        spinner.classList.add("hidden");
+
+        // Reset lock banner & selection
+        lockedToReturnProjector = null;
+        selectedProjector = "";
+        document.getElementById("locked-scan-banner").classList.add("hidden");
+        document.getElementById("input-name").value = "";
+        document.getElementById("input-class").value = "";
+        document.getElementById("input-date").value = getTodayDate();
+        document.getElementById("input-time").value = getCurrentTime();
+
+        setMode("BORROW");
+        showSuccessReceipt(record);
+      }, 300);
+    }
+
+    function showSuccessReceipt(rec) {
+      const isBorrow = rec.action === "BORROW";
+      const header = document.getElementById("receipt-header");
+      header.className = isBorrow
+        ? "bg-blue-600 text-white px-6 py-5 text-center"
+        : "bg-emerald-600 text-white px-6 py-5 text-center";
+
+      document.getElementById("receipt-title").textContent = isBorrow
+        ? "Borrow Recorded & Locked!"
+        : "Return Recorded & Unlocked!";
+      document.getElementById("receipt-subtitle").textContent = isBorrow
+        ? "ខ្ចីបានជោគជ័យ! ម៉ាស៊ីនត្រូវបានចាក់សោ (Locked)"
+        : "សងបានជោគជ័យ! ម៉ាស៊ីនទំនេរអាចខ្ចីបានវិញហើយ";
+
+      document.getElementById("receipt-content").innerHTML = `
+        <div class="flex items-center justify-between border-b border-slate-200 pb-2">
+          <span class="text-slate-500">Projector</span>
+          <span class="font-extrabold text-slate-900 text-base">${escapeHtml(rec.projector)}</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-slate-500">New Status</span>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${isBorrow ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"}">
+            ${isBorrow ? "🔒 BORROWED (Locked)" : "✅ AVAILABLE (Unlocked)"}
+          </span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-slate-500">Student</span>
+          <span class="font-semibold text-slate-900">${escapeHtml(rec.name)}</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-slate-500">Dept / Class</span>
+          <span class="font-semibold text-slate-900">${escapeHtml(rec.department)} · ${escapeHtml(rec.classRoom)}</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-slate-500">Date &amp; Time</span>
+          <span class="font-semibold text-slate-900">${escapeHtml(rec.date)} ${escapeHtml(rec.time)}</span>
+        </div>
+        <div class="pt-2 border-t border-slate-200 grid grid-cols-3 gap-2 text-center text-xs">
+          <div class="bg-white rounded-lg p-2 border border-slate-200">
+            <div class="text-slate-500">Power</div>
+            <div class="font-bold mt-0.5">${rec.power ? "✅" : "❌"}</div>
+          </div>
+          <div class="bg-white rounded-lg p-2 border border-slate-200">
+            <div class="text-slate-500">HDMI</div>
+            <div class="font-bold mt-0.5">${rec.hdmi ? "✅" : "❌"}</div>
+          </div>
+          <div class="bg-white rounded-lg p-2 border border-slate-200">
+            <div class="text-slate-500">ខ្សែព្រឺភ្លើង</div>
+            <div class="font-bold mt-0.5">${rec.extension ? "✅" : "❌"}</div>
+          </div>
+        </div>
+      `;
+      document.getElementById("success-modal").classList.remove("hidden");
+      refreshIcons();
+    }
+
+    function closeSuccessModal() {
+      document.getElementById("success-modal").classList.add("hidden");
+    }
+
+    // =========================================================================
+    // CAMERA QR SCANNER (html5-qrcode)
+    // =========================================================================
+    function openQrScanner() {
+      document.getElementById("qr-scanner-modal").classList.remove("hidden");
+      const statusEl = document.getElementById("qr-scanner-status");
+      statusEl.textContent = "Starting camera...";
+
+      try {
+        html5QrCodeInstance = new Html5Qrcode("qr-reader");
+        html5QrCodeInstance.start(
+          { facingMode: "environment" },
+          { fps: 10, qrbox: { width: 220, height: 220 } },
+          (decodedText) => {
+            let matchedId = null;
+            try {
+              const urlObj = new URL(decodedText);
+              const qProj = urlObj.searchParams.get("projector");
+              if (qProj) matchedId = qProj.toUpperCase();
+            } catch (_) {}
+            if (!matchedId) {
+              const m = decodedText.match(/FE-\d+/i);
+              if (m) matchedId = m[0].toUpperCase();
+            }
+
+            if (matchedId && PROJECTORS.includes(matchedId)) {
+              closeQrScanner();
+              handleScannedProjector(matchedId);
+            } else {
+              statusEl.textContent = `Scanned "${decodedText}" — not a valid FE projector QR.`;
+            }
+          },
+          () => {}
+        ).then(() => {
+          statusEl.textContent = "Point your camera at any FE-XX projector QR code...";
+        }).catch(() => {
+          statusEl.textContent = "Camera access denied or unavailable. Please select a projector manually.";
+        });
+      } catch (e) {
+        statusEl.textContent = "Unable to start QR scanner.";
+      }
+    }
+
+    function closeQrScanner() {
+      document.getElementById("qr-scanner-modal").classList.add("hidden");
+      if (html5QrCodeInstance) {
+        html5QrCodeInstance.stop().then(() => {
+          html5QrCodeInstance.clear();
+          html5QrCodeInstance = null;
+        }).catch(() => {
+          html5QrCodeInstance = null;
+        });
+      }
+    }
+
+    // =========================================================================
+    // TAB 2: DASHBOARD & EXCEL EXPORT (SheetJS)
+    // =========================================================================
+    function renderDashboard() {
+      const logs = getLogs();
+      const stateMap = getProjectorStateMap();
+
+      let borrowedCount = 0;
+      PROJECTORS.forEach(id => {
+        if (stateMap[id].status === "BORROWED") borrowedCount++;
+      });
+
+      document.getElementById("stat-total").textContent = PROJECTORS.length;
+      document.getElementById("stat-available").textContent = PROJECTORS.length - borrowedCount;
+      document.getElementById("stat-borrowed").textContent = borrowedCount;
+      document.getElementById("stat-logs").textContent = logs.length;
+
+      // Populate projector filter dropdown once
+      const projFilter = document.getElementById("log-projector-filter");
+      if (projFilter.options.length <= 1) {
+        PROJECTORS.forEach(id => {
+          const opt = document.createElement("option");
+          opt.value = id;
+          opt.textContent = id;
+          projFilter.appendChild(opt);
+        });
+      }
+
+      // Render 9 Live Status Cards
+      const grid = document.getElementById("dashboard-status-grid");
+      grid.innerHTML = PROJECTORS.map(id => {
+        const info = stateMap[id];
+        const isBorrowed = info.status === "BORROWED";
+        const b = info.activeBorrow;
+
+        return `
+          <div class="rounded-xl border ${isBorrowed ? "border-rose-200 bg-rose-50/40" : "border-slate-200 bg-white"} p-4 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="font-extrabold text-slate-900 text-base">${id}</span>
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${isBorrowed ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"}">
+                  ${isBorrowed ? "🔒 Borrowed" : "Available"}
+                </span>
+              </div>
+              <p class="text-xs text-slate-600 truncate mt-1">
+                ${isBorrowed && b ? `${escapeHtml(b.name)} · ${escapeHtml(b.classRoom)} (${escapeHtml(b.time)})` : "Ready in storage"}
+              </p>
+            </div>
+            ${isBorrowed
+              ? `<button onclick="quickReturnFromDashboard('${id}')" class="shrink-0 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">Return</button>`
+              : `<button onclick="quickBorrowFromDashboard('${id}')" class="shrink-0 px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold transition">Borrow</button>`
+            }
+          </div>
+        `;
+      }).join("");
+
+      setLogFilter(currentLogFilter);
+    }
+
+    function quickReturnFromDashboard(id) {
+      handleScannedProjector(id);
+    }
+
+    function quickBorrowFromDashboard(id) {
+      lockedToReturnProjector = null;
+      selectedProjector = id;
+      document.getElementById("locked-scan-banner").classList.add("hidden");
+      setMode("BORROW");
+      switchTab("form");
+    }
+
+    function setLogFilter(filter) {
+      currentLogFilter = filter;
+      document.querySelectorAll(".log-filter-btn").forEach(b => {
+        b.classList.remove("bg-white", "text-slate-900", "shadow-sm");
+        b.classList.add("text-slate-500");
+      });
+      const active = document.getElementById(`log-filter-${filter}`);
+      if (active) {
+        active.classList.remove("text-slate-500");
+        active.classList.add("bg-white", "text-slate-900", "shadow-sm");
+      }
+      renderLogsTable();
+    }
+
+    function renderLogsTable() {
+      const logs = getLogs();
+      const projVal = document.getElementById("log-projector-filter").value;
+      const query = (document.getElementById("log-search").value || "").toLowerCase().trim();
+      const tbody = document.getElementById("logs-table-body");
+
+      const filtered = logs.filter(item => {
+        if (currentLogFilter !== "ALL" && item.action !== currentLogFilter) return false;
+        if (projVal !== "ALL" && item.projector !== projVal) return false;
+        if (query) {
+          const hay = `${item.projector} ${item.name} ${item.department} ${item.classRoom}`.toLowerCase();
+          if (!hay.includes(query)) return false;
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="11" class="py-10 text-center text-slate-400 text-sm">No transaction records found.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((rec, idx) => `
+        <tr class="hover:bg-slate-50/80 transition">
+          <td class="py-3 px-3 text-slate-400 font-medium">${idx + 1}</td>
+          <td class="py-3 px-3">
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${rec.action === "BORROW" ? "bg-blue-100 text-blue-800" : "bg-emerald-100 text-emerald-800"}">
+              ${rec.action}
+            </span>
+          </td>
+          <td class="py-3 px-3 font-bold text-slate-900">${escapeHtml(rec.projector)}</td>
+          <td class="py-3 px-3 font-medium text-slate-800 whitespace-nowrap">${escapeHtml(rec.name)}</td>
+          <td class="py-3 px-3 text-slate-600">${escapeHtml(rec.department)}</td>
+          <td class="py-3 px-3 text-slate-600 whitespace-nowrap">${escapeHtml(rec.classRoom)}</td>
+          <td class="py-3 px-3 text-slate-600 whitespace-nowrap">${escapeHtml(rec.date)}</td>
+          <td class="py-3 px-3 text-slate-600 whitespace-nowrap">${escapeHtml(rec.time)}</td>
+          <td class="py-3 px-2 text-center">${rec.power ? "✅" : "❌"}</td>
+          <td class="py-3 px-2 text-center">${rec.hdmi ? "✅" : "❌"}</td>
+          <td class="py-3 px-2 text-center">${rec.extension ? "✅" : "❌"}</td>
+        </tr>
+      `).join("");
+    }
+
+    function exportToExcel() {
+      try {
+        const logs = getLogs();
+        const stateMap = getProjectorStateMap();
+
+        // Sheet 1: Borrow_Return_Log
+        const logRows = logs.map(r => ({
+          "Record ID": r.id,
+          "Action": r.action,
+          "Projector ID": r.projector,
+          "Student Name": r.name,
+          "Department": r.department,
+          "Class": r.classRoom,
+          "Date": r.date,
+          "Time": r.time,
+          "Power": r.power ? "✅" : "❌",
+          "HDMI": r.hdmi ? "✅" : "❌",
+          "ខ្សែព្រឺភ្លើង": r.extension ? "✅" : "❌",
+          "Timestamp": r.timestamp || ""
+        }));
+
+        if (logRows.length === 0) {
+          logRows.push({
+            "Record ID": "-", "Action": "-", "Projector ID": "-", "Student Name": "No records yet",
+            "Department": "-", "Class": "-", "Date": "-", "Time": "-",
+            "Power": "-", "HDMI": "-", "ខ្សែព្រឺភ្លើង": "-", "Timestamp": "-"
+          });
+        }
+
+        // Sheet 2: Projector_Status
+        const statusRows = PROJECTORS.map(id => {
+          const info = stateMap[id];
+          const b = info.activeBorrow;
+          const acc = b
+            ? [b.power ? "Power" : null, b.hdmi ? "HDMI" : null, b.extension ? "ខ្សែព្រឺភ្លើង" : null].filter(Boolean).join(", ")
+            : "-";
+          return {
+            "Projector ID": id,
+            "Current Status": info.status,
+            "Current Borrower": b ? b.name : "-",
+            "Department": b ? b.department : "-",
+            "Class": b ? b.classRoom : "-",
+            "Borrowed Date": b ? b.date : "-",
+            "Borrowed Time": b ? b.time : "-",
+            "Accessories Taken": acc
+          };
+        });
+
+        const wb = XLSX.utils.book_new();
+        const ws1 = XLSX.utils.json_to_sheet(logRows);
+        const ws2 = XLSX.utils.json_to_sheet(statusRows);
+
+        ws1["!cols"] = [
+          { wch: 16 }, { wch: 10 }, { wch: 13 }, { wch: 22 }, { wch: 14 },
+          { wch: 14 }, { wch: 12 }, { wch: 9 }, { wch: 9 }, { wch: 9 }, { wch: 14 }, { wch: 24 }
+        ];
+        ws2["!cols"] = [
+          { wch: 14 }, { wch: 15 }, { wch: 22 }, { wch: 14 },
+          { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 24 }
+        ];
+
+        XLSX.utils.book_append_sheet(wb, ws1, "Borrow_Return_Log");
+        XLSX.utils.book_append_sheet(wb, ws2, "Projector_Status");
+
+        XLSX.writeFile(wb, "Projector_Borrow_Return_Data.xlsx");
+        showToast("Downloaded Projector_Borrow_Return_Data.xlsx", "success");
+      } catch (err) {
+        console.error(err);
+        showToast("Failed to export Excel file.", "error");
+      }
+    }
+
+    function openResetConfirmModal() {
+      document.getElementById("reset-confirm-modal").classList.remove("hidden");
+      refreshIcons();
+    }
+
+    function closeResetConfirmModal() {
+      document.getElementById("reset-confirm-modal").classList.add("hidden");
+    }
+
+    function confirmResetData() {
+      saveLogs([]);
+      lockedToReturnProjector = null;
+      selectedProjector = "";
+      closeResetConfirmModal();
+      renderDashboard();
+      renderProjectorPicker();
+      showToast("All local data cleared. All 9 projectors are now Available.", "success");
+    }
+
+    // =========================================================================
+    // TAB 3: ORGANIZED QR CODE GALLERY FOR VIEWERS
+    // =========================================================================
+    function getDefaultBaseUrl() {
+      if (window.location.protocol === "http:" || window.location.protocol === "https:") {
+        return window.location.origin + window.location.pathname;
+      }
+      return "https://your-university-projector.vercel.app/";
+    }
+
+    function getQrBaseUrl() {
+      const input = document.getElementById("qr-base-url");
+      let val = (input.value || "").trim();
+      if (!val) {
+        val = localStorage.getItem(STORAGE_KEY_BASEURL) || getDefaultBaseUrl();
+        input.value = val;
+      } else {
+        localStorage.setItem(STORAGE_KEY_BASEURL, val);
+      }
+      return val.replace(/\?.*$/, "");
+    }
+
+    function resetQrBaseUrl() {
+      const def = getDefaultBaseUrl();
+      document.getElementById("qr-base-url").value = def;
+      localStorage.setItem(STORAGE_KEY_BASEURL, def);
+      renderQrGallery();
+      showToast("Reset to default URL.", "info");
+    }
+
+    function toggleUrlSettings() {
+      document.getElementById("qr-url-settings-panel").classList.toggle("hidden");
+    }
+
+    function setQrFilter(filter) {
+      currentQrFilter = filter;
+      document.querySelectorAll(".qr-filter-btn").forEach(b => {
+        b.classList.remove("bg-white", "text-slate-900", "shadow-sm");
+        b.classList.add("text-slate-500");
+      });
+      const active = document.getElementById(`qr-filter-${filter}`);
+      if (active) {
+        active.classList.remove("text-slate-500");
+        active.classList.add("bg-white", "text-slate-900", "shadow-sm");
+      }
+      renderQrGallery();
+    }
+
+    function setQrViewMode(mode) {
+      currentQrViewMode = mode;
+      document.querySelectorAll(".qr-view-btn").forEach(b => {
+        b.classList.remove("bg-white", "text-slate-900", "shadow-sm");
+        b.classList.add("text-slate-500");
+      });
+      const active = document.getElementById(`qr-view-${mode}`);
+      if (active) {
+        active.classList.remove("text-slate-500");
+        active.classList.add("bg-white", "text-slate-900", "shadow-sm");
+      }
+      renderQrGallery();
+    }
+
+    function renderQrGallery() {
+      const baseUrl = getQrBaseUrl();
+      const stateMap = getProjectorStateMap();
+      const query = (document.getElementById("qr-search").value || "").toLowerCase().trim();
+
+      // Update live counters
+      let availCount = 0;
+      let borrowCount = 0;
+      PROJECTORS.forEach(id => {
+        if (stateMap[id].status === "BORROWED") borrowCount++;
+        else availCount++;
+      });
+      document.getElementById("qr-count-total").textContent = PROJECTORS.length;
+      document.getElementById("qr-count-available").textContent = availCount;
+      document.getElementById("qr-count-borrowed").textContent = borrowCount;
+
+      // Filter list
+      const visibleList = PROJECTORS.map((id, idx) => ({ id, order: idx + 1, info: stateMap[id] }))
+        .filter(item => {
+          if (currentQrFilter === "AVAILABLE" && item.info.status !== "AVAILABLE") return false;
+          if (currentQrFilter === "BORROWED" && item.info.status !== "BORROWED") return false;
+          if (query && !item.id.toLowerCase().includes(query)) return false;
+          return true;
+        });
+
+      const container = document.getElementById("qr-gallery-container");
+
+      if (visibleList.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-400 text-sm">
+            No projectors match your filter.
+          </div>`;
+        return;
+      }
+
+      if (currentQrViewMode === "GRID") {
+        container.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            ${visibleList.map(({ id, order, info }) => {
+              const isBorrowed = info.status === "BORROWED";
+              const b = info.activeBorrow;
+              const statusPill = isBorrowed
+                ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700"><i data-lucide="lock" class="w-3 h-3"></i>Borrowed / កំពុងប្រើ</span>`
+                : `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700"><i data-lucide="check-circle-2" class="w-3 h-3"></i>Available / ទំនេរ</span>`;
+
+              return `
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+                  <!-- Header Band -->
+                  <div class="px-4 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <span class="w-6 h-6 rounded-lg bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center">#${order}</span>
+                      <span class="text-xl font-extrabold text-slate-900 tracking-tight">${id}</span>
+                    </div>
+                    ${statusPill}
+                  </div>
+
+                  <!-- QR Quiet-Zone Box (Clickable to Zoom) -->
+                  <div class="p-5 flex-1 flex flex-col items-center text-center">
+                    ${isBorrowed && b ? `<p class="text-xs font-semibold text-rose-700 bg-rose-50 px-3 py-1 rounded-lg mb-3 w-full truncate">By ${escapeHtml(b.name)} (${escapeHtml(b.classRoom)})</p>` : ""}
+                    <button type="button" onclick="openQrZoomModal('${id}')" title="Click to Zoom"
+                      class="p-3 bg-white rounded-2xl border-2 border-slate-100 hover:border-blue-400 shadow-sm transition cursor-zoom-in mb-3">
+                      <div id="qr-grid-box-${id}" class="qr-render"></div>
+                    </button>
+                    <p class="text-xs font-bold text-slate-800">Scan to Borrow / Return</p>
+                    <p class="text-[11px] text-slate-500">ស្កេនដើម្បីខ្ចី ឬ សង</p>
+                  </div>
+
+                  <!-- Card Actions -->
+                  <div class="px-4 py-3 bg-slate-50/70 border-t border-slate-100 grid grid-cols-2 gap-2">
+                    <button onclick="openQrZoomModal('${id}')"
+                      class="py-2 px-3 rounded-xl bg-white border border-slate-200 hover:border-blue-400 hover:text-blue-700 text-slate-700 text-xs font-bold transition flex items-center justify-center gap-1.5">
+                      <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+                      <span>Zoom / Scan</span>
+                    </button>
+                    <button onclick="downloadLabeledCardPng('${id}')"
+                      class="py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition flex items-center justify-center gap-1.5">
+                      <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                      <span>Card PNG</span>
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        `;
+
+        // Render QR codes into grid boxes
+        visibleList.forEach(({ id }) => {
+          const el = document.getElementById(`qr-grid-box-${id}`);
+          if (el) {
+            new QRCode(el, {
+              text: `${baseUrl}?projector=${id}`,
+              width: 168,
+              height: 168,
+              colorDark: "#0f172a",
+              colorLight: "#ffffff",
+              correctLevel: QRCode.CorrectLevel.H
+            });
+          }
+        });
+      } else {
+        // COMPACT LIST VIEW
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden divide-y divide-slate-100">
+            ${visibleList.map(({ id, order, info }) => {
+              const isBorrowed = info.status === "BORROWED";
+              const b = info.activeBorrow;
+              return `
+                <div class="p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70 transition">
+                  <div class="flex items-center gap-3.5 min-w-0">
+                    <button type="button" onclick="openQrZoomModal('${id}')" class="p-1.5 bg-white border border-slate-200 rounded-xl shrink-0 hover:border-blue-400 transition">
+                      <div id="qr-list-box-${id}" class="qr-render"></div>
+                    </button>
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold text-slate-400">#${order}</span>
+                        <span class="text-base font-extrabold text-slate-900">${id}</span>
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${isBorrowed ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"}">
+                          ${isBorrowed ? "Borrowed / កំពុងប្រើ" : "Available / ទំនេរ"}
+                        </span>
+                      </div>
+                      <p class="text-xs text-slate-500 truncate mt-0.5">
+                        ${isBorrowed && b ? `Borrowed by ${escapeHtml(b.name)} (${escapeHtml(b.classRoom)})` : "Ready to scan & borrow"}
+                      </p>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button onclick="openQrZoomModal('${id}')" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">Zoom</button>
+                    <button onclick="downloadLabeledCardPng('${id}')" class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition">Card PNG</button>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        `;
+
+        visibleList.forEach(({ id }) => {
+          const el = document.getElementById(`qr-list-box-${id}`);
+          if (el) {
+            new QRCode(el, {
+              text: `${baseUrl}?projector=${id}`,
+              width: 56,
+              height: 56,
+              colorDark: "#0f172a",
+              colorLight: "#ffffff",
+              correctLevel: QRCode.CorrectLevel.M
+            });
+          }
+        });
+      }
+
+      refreshIcons();
+    }
+
+    // Full-Screen QR Zoom Modal
+    function openQrZoomModal(id) {
+      const baseUrl = getQrBaseUrl();
+      const info = getProjectorStateMap()[id];
+      const isBorrowed = info.status === "BORROWED";
+
+      document.getElementById("zoom-modal-id").textContent = id;
+      document.getElementById("zoom-modal-status").innerHTML = isBorrowed
+        ? `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-700">🔒 Borrowed by ${escapeHtml(info.activeBorrow?.name || "")}</span>`
+        : `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">✅ Available to Borrow</span>`;
+
+      const qrBox = document.getElementById("zoom-modal-qr");
+      qrBox.innerHTML = "";
+      new QRCode(qrBox, {
+        text: `${baseUrl}?projector=${id}`,
+        width: 240,
+        height: 240,
+        colorDark: "#0f172a",
+        colorLight: "#ffffff",
+        correctLevel: QRCode.CorrectLevel.H
+      });
+
+      document.getElementById("zoom-modal-open-btn").onclick = () => {
+        closeQrZoomModal();
+        handleScannedProjector(id);
+      };
+      document.getElementById("zoom-modal-dl-btn").onclick = () => downloadLabeledCardPng(id);
+
+      document.getElementById("qr-zoom-modal").classList.remove("hidden");
+      refreshIcons();
+    }
+
+    function closeQrZoomModal() {
+      document.getElementById("qr-zoom-modal").classList.add("hidden");
+    }
+
+    /**
+     * Generates a clean, labeled PNG sticker card using HTML5 Canvas
+     * (Blue header bar "PROJECTOR FE-XX", crisp QR in center, footer text)
+     */
+    function downloadLabeledCardPng(id) {
+      const baseUrl = getQrBaseUrl();
+      const tempDiv = document.createElement("div");
+      tempDiv.style.position = "fixed";
+      tempDiv.style.left = "-9999px";
+      document.body.appendChild(tempDiv);
+
+      new QRCode(tempDiv, {
+        text: `${baseUrl}?projector=${id}`,
+        width: 320,
+        height: 320,
+        colorDark: "#0f172a",
+        colorLight: "#ffffff",
+        correctLevel: QRCode.CorrectLevel.H
+      });
+
+      setTimeout(() => {
+        const qrCanvas = tempDiv.querySelector("canvas");
+        const canvas = document.createElement("canvas");
+        canvas.width = 440;
+        canvas.height = 560;
+        const ctx = canvas.getContext("2d");
+
+        // White card background
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Outer border
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 4;
+        ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
+
+        // Blue header bar
+        ctx.fillStyle = "#2563eb";
+        ctx.fillRect(0, 0, canvas.width, 96);
+
+        // Header title
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 36px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`PROJECTOR ${id}`, canvas.width / 2, 62);
+
+        // Draw crisp QR code in center
+        if (qrCanvas) {
+          ctx.drawImage(qrCanvas, (canvas.width - 320) / 2, 126, 320, 320);
+        }
+
+        // Footer text
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "bold 22px Inter, sans-serif";
+        ctx.fillText("Scan to Borrow / Return", canvas.width / 2, 492);
+
+        ctx.fillStyle = "#64748b";
+        ctx.font = "16px Inter, sans-serif";
+        ctx.fillText("University Projector Management System", canvas.width / 2, 526);
+
+        const link = document.createElement("a");
+        link.download = `Projector_QR_${id}.png`;
+        link.href = canvas.toDataURL("image/png");
+        link.click();
+
+        document.body.removeChild(tempDiv);
+        showToast(`Downloaded Projector_QR_${id}.png`, "success");
+      }, 120);
+    }
+
+    /**
+     * Builds the dedicated A4 3x3 Print Sheet with all 9 projectors & triggers window.print()
+     */
+    function printOrganizedSheet() {
+      const baseUrl = getQrBaseUrl();
+      const grid = document.getElementById("print-sheet-grid");
+      grid.innerHTML = PROJECTORS.map(id => `
+        <div class="print-card">
+          <div class="print-card-header">
+            <div style="font-size:8pt; font-weight:600; opacity:0.9;">UNIVERSITY PROJECTOR</div>
+            <div style="font-size:15pt; font-weight:800; letter-spacing:0.5px;">${id}</div>
+          </div>
+          <div id="print-qr-${id}" class="qr-render" style="margin:6px auto;"></div>
+          <div style="font-size:9pt; font-weight:700; color:#0f172a; margin-top:6px;">Scan to Borrow / Return</div>
+          <div style="font-size:8pt; color:#475569;">ស្កេនដើម្បីខ្ចី ឬ សងម៉ាស៊ីនបញ្ចាំង</div>
+        </div>
+      `).join("");
+
+      PROJECTORS.forEach(id => {
+        new QRCode(document.getElementById(`print-qr-${id}`), {
+          text: `${baseUrl}?projector=${id}`,
+          width: 135,
+          height: 135,
+          colorDark: "#000000",
+          colorLight: "#ffffff",
+          correctLevel: QRCode.CorrectLevel.H
+        });
+      });
+
+      setTimeout(() => window.print(), 200);
+    }
+
+    // =========================================================================
+    // TAB 4: TWO-WAY GOOGLE SHEETS SYNC (GET + POST)
+    // =========================================================================
+    function updateSyncIndicators() {
+      const url = getScriptUrl();
+      const isConnected = Boolean(url);
+
+      const pill = document.getElementById("header-sync-pill");
+      const dot = document.getElementById("header-sync-dot");
+      const text = document.getElementById("header-sync-text");
+      const syncBtn = document.getElementById("header-sync-btn");
+      const badge = document.getElementById("settings-status-badge");
+
+      if (isConnected) {
+        pill.className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-emerald-200 bg-emerald-50 text-emerald-700 transition cursor-pointer";
+        dot.className = "w-2 h-2 rounded-full bg-emerald-500";
+        text.textContent = "Sheets Sync";
+        syncBtn.classList.remove("hidden");
+        syncBtn.classList.add("inline-flex");
+        badge.className = "shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800";
+        badge.textContent = "● Cloud Sync Active";
+      } else {
+        pill.className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-600 transition cursor-pointer";
+        dot.className = "w-2 h-2 rounded-full bg-slate-400";
+        text.textContent = "Local Mode";
+        syncBtn.classList.add("hidden");
+        syncBtn.classList.remove("inline-flex");
+        badge.className = "shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600";
+        badge.textContent = "● Local Mode";
+      }
+
+      document.getElementById("input-script-url").value = url;
+    }
+
+    function saveScriptUrl() {
+      const val = document.getElementById("input-script-url").value.trim();
+      localStorage.setItem(STORAGE_KEY_SCRIPT, val);
+      updateSyncIndicators();
+      if (val) {
+        showToast("Google Sheets URL saved! Syncing now...", "success");
+        syncFromGoogleSheets(true);
+      } else {
+        showToast("Switched to Local Mode.", "info");
+      }
+    }
+
+    function clearScriptUrl() {
+      localStorage.setItem(STORAGE_KEY_SCRIPT, "");
+      updateSyncIndicators();
+      showToast("Disconnected Google Sheets sync.", "info");
+    }
+
+    async function syncFromGoogleSheets(showFeedback = false) {
+      const url = getScriptUrl();
+      if (!url) {
+        if (showFeedback) showToast("Please save a Google Apps Script URL first.", "warning");
+        return;
+      }
+
+      const icon = document.getElementById("header-sync-icon");
+      if (icon) icon.classList.add("animate-spin");
+
+      try {
+        const res = await fetch(url);
+        const json = await res.json();
+        if (json && json.status === "ok" && Array.isArray(json.records)) {
+          saveLogs(json.records);
+          renderProjectorPicker();
+          renderDashboard();
+          renderQrGallery();
+          if (showFeedback) showToast(`Synced ${json.records.length} records from Google Sheets!`, "success");
+        } else {
+          if (showFeedback) showToast("Sync response invalid. Check Apps Script code.", "error");
+        }
+      } catch (err) {
+        console.error("Google Sheets GET sync error:", err);
+        if (showFeedback) showToast("Could not fetch from Google Sheets. Ensure Web App access is set to Anyone.", "error");
+      } finally {
+        if (icon) icon.classList.remove("animate-spin");
+      }
+    }
+
+    function copyAppsScript() {
+      const code = document.getElementById("apps-script-code").textContent;
+      const ta = document.createElement("textarea");
+      ta.value = code;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        showToast("Google Apps Script code copied!", "success");
+      } catch (e) {
+        showToast("Copy failed. Please select and copy manually.", "error");
+      }
+      document.body.removeChild(ta);
+    }
+
+    // =========================================================================
+    // INITIALIZATION
+    // =========================================================================
+    window.addEventListener("DOMContentLoaded", async () => {
+      document.getElementById("input-date").value = getTodayDate();
+      document.getElementById("input-time").value = getCurrentTime();
+      document.getElementById("qr-base-url").value = localStorage.getItem(STORAGE_KEY_BASEURL) || getDefaultBaseUrl();
+
+      updateSyncIndicators();
+      setMode("BORROW");
+      setQrFilter("ALL");
+      setQrViewMode("GRID");
+      switchTab("form");
+
+      // Auto-pull latest status from Google Sheets if connected
+      if (getScriptUrl()) {
+        await syncFromGoogleSheets(false);
+      }
+
+      // Check URL ?projector=FE-XX
+      const params = new URLSearchParams(window.location.search);
+      const qProj = params.get("projector");
+      if (qProj) {
+        handleScannedProjector(qProj);
+      }
+
+      refreshIcons();
+    });
+  </script>
+</body>
+</html>
